@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Hangboard</title>
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#16181b;--line:#2a2e33;--text:#fff;--dim:#8d959e;--blue:#11a9ed}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 90px);max-width:520px;margin:auto}
+[hidden]{display:none!important}
+h1{font-size:28px;margin-bottom:4px}
+#status{color:var(--dim);font-size:14px;margin-bottom:14px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:10px}
+.big{text-align:center;font-size:96px;font-weight:200;line-height:1.1}
+.sub{color:var(--dim);text-align:center}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.grid b{display:block;font-size:28px;font-weight:500}
+.grid span{color:var(--dim);font-size:13px}
+button,input,textarea,select{font:inherit;font-size:17px;border:0;border-radius:10px;color:var(--text);background:var(--line);padding:14px;width:100%}
+button{font-weight:600}
+.primary{background:var(--blue);color:#001018}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;color:var(--dim);border-radius:0;border-top:3px solid transparent}
+nav button.on{color:var(--blue);border-top-color:var(--blue)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 2px;border-bottom:1px solid var(--line);text-align:center}
+th{color:var(--dim);font-weight:400;font-size:13px}
+td small{display:block;color:var(--blue)}
+td button{padding:8px 12px}
+textarea{min-height:220px;background:var(--card)}
+.date{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;margin-bottom:10px}
+.seven{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.seven button{padding:9px 0;background:none;border:2px solid transparent}
+.seven button.w{background:var(--blue);color:#001018}
+.seven button.sel{border-color:#fff}
+svg{width:100%;display:block;margin-top:8px}
+svg text{fill:var(--dim);font-size:11px}
+#days button{text-align:left;background:var(--card);margin-bottom:6px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#live{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;
+  padding:env(safe-area-inset-top) 24px env(safe-area-inset-bottom)}
+#live div{text-align:center}
+#lt{font-size:22vmin;font-weight:200;color:var(--blue)}
+#lw{font-size:34vmin;font-weight:600;line-height:1}
+#lp{font-size:18vmin;font-weight:300}
+#close{width:auto}
+body .card{border-radius:28px;background:linear-gradient(#22262b,#15171a);box-shadow:0 8px 20px #11a9ed30,inset 0 1px 0 #ffffff1f}
+body :is(button,input,select){border-radius:999px}
+body textarea{border-radius:24px}
+body button:not(nav button,.seven button){box-shadow:0 5px 0 #0007,0 8px 16px #11a9ed30,inset 0 1px 0 #ffffff40}
+nav{border-radius:28px 28px 0 0;box-shadow:0 -6px 20px #11a9ed30}
+button:not(nav button):active{transform:translateY(2px)}
+</style>
+</head>
+<body>
+<section id="home">
+  <h1>Hangboard</h1>
+  <p id="status">Not connected</p>
+  <div class="card"><div class="big" id="force">--</div><div class="sub">lb now · <span id="pct">–</span> body weight</div></div>
+  <div class="card"><p class="sub" style="margin-bottom:8px">Last rep</p>
+    <div class="grid">
+      <div><b id="time">–</b><span>seconds</span></div>
+      <div><b id="max">–</b><span>max lb <i id="maxP"></i></span></div>
+      <div><b id="avg">–</b><span>avg lb <i id="avgP"></i></span></div>
+    </div></div>
+  <div class="card"><label for="bw" class="sub">Body weight (lb)</label><input id="bw" type="number" inputmode="decimal" style="margin-top:8px"></div>
+  <div class="card"><label for="grip" class="sub">Grip</label><select id="grip" style="margin-top:8px"><option>Half crimp</option><option>Open hand</option><option>Full crimp</option><option>Three finger drag</option><option>Pinch</option></select></div>
+  <button id="connect" class="primary" style="margin-bottom:8px">Connect</button>
+  <div class="two"><button id="tare">Tare</button><button id="cal">Calibrate</button></div>
+  <div id="calbox" class="card" hidden>
+    <p style="margin-bottom:8px">Hang your known weight, let it settle, then enter it.</p>
+    <input id="kg" type="number" inputmode="decimal" placeholder="Known weight in lb">
+    <div class="two" style="margin:8px 0 0"><button id="calsave" class="primary">Save calibration</button><button id="calcancel">Cancel</button></div>
+  </div>
+  <button id="demo">Start demo</button>
+</section>
+
+<section id="logpage" hidden>
+  <h1>Rep log</h1>
+  <div class="card"><table><thead><tr><th>#</th><th>Time</th><th>Max</th><th>Average</th><th></th></tr></thead><tbody id="log"></tbody></table>
+    <p id="empty" class="sub" style="padding:12px">Pull to log your first rep.</p></div>
+  <div class="card"><p style="margin-bottom:8px">Add a rep by hand</p>
+    <div class="grid" style="margin-bottom:8px">
+      <input id="mt" type="number" inputmode="decimal" placeholder="sec" aria-label="Seconds">
+      <input id="mm" type="number" inputmode="decimal" placeholder="max lb" aria-label="Max lb">
+      <input id="ma" type="number" inputmode="decimal" placeholder="avg lb" aria-label="Average lb">
+    </div>
+    <input id="md" type="date" aria-label="Date" style="margin-bottom:8px">
+    <button id="add" class="primary">Add rep</button></div>
+</section>
+
+<section id="notes" hidden>
+  <h1>Training notes</h1>
+  <div class="date"><button id="prev" aria-label="Previous day">‹</button><input id="day" type="date"><button id="next" aria-label="Next day">›</button></div>
+  <div class="card"><div class="date"><button id="pm" aria-label="Previous month">‹</button><b id="month" style="align-self:center;text-align:center"></b><button id="nm" aria-label="Next month">›</button></div>
+    <div id="cal7" class="seven"></div><p id="count" class="sub" style="margin-top:10px"></p></div>
+  <button id="did" style="margin-bottom:8px"></button>
+  <textarea id="note" placeholder="Plan, sets, how it felt…"></textarea>
+  <p id="saved" class="sub" style="margin:6px 0 14px">Saves as you type</p>
+  <div id="days"></div>
+</section>
+
+<section id="progress" hidden>
+  <h1>Progress</h1>
+  <select id="pg" aria-label="Grip" style="margin-bottom:10px"></select>
+  <div class="card"><div class="grid">
+    <div><b id="pr">–</b><span>best pull, lb</span></div>
+    <div><b id="prp">–</b><span>of body weight</span></div>
+    <div><b id="chg">–</b><span>30-day change</span></div></div></div>
+  <div class="card">Best pull each day (% body weight)<div id="c1"></div></div>
+  <div class="card">Workouts per week<div id="c2"></div></div>
+  <div class="card">Total hang time per week (seconds)<div id="c3"></div></div>
+</section>
+
+<nav><button data-page="home" class="on">Home</button><button data-page="logpage">Log</button><button data-page="notes">Notes</button><button data-page="progress">Progress</button></nav>
+
+<div id="live" hidden>
+  <div id="lt">0.0 s</div>
+  <div><div id="lw">0</div><div class="sub">lb</div></div>
+  <div><div id="lp">–</div><div class="sub">body weight</div></div>
+  <button id="close">Close without logging</button>
+</div>
+
+<script>
+const SERVICE='6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const LB=2.20462, lb=kg=>(kg*LB).toFixed(1);
+const START=5, STOP=3; // kg that starts and ends a rep
+const $=id=>document.getElementById(id);
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){status('Could not save on this phone');}};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}};
+let device, rx, demo, buffer='', hanging=false, paused=false, calibrating=false, t0=0, t1=0, sum=0, n=0, max=0;
+let reps=load('reps',[]), bw=load('bw',0), notes=load('notes',{}), done=load('done',{});
+const status=t=>$('status').textContent=t;
+const pct=(kg,w)=>w>0?Math.round(kg/w*100)+'%':'–';
+
+function reading(kg){
+  const now=Date.now();
+  $('force').textContent=lb(kg);
+  $('pct').textContent=pct(Math.max(kg,0),bw);
+  if(kg<STOP){paused=false;endRep();return;}
+  if(calibrating||paused)return;
+  if(!hanging){
+    if(kg<START)return;
+    hanging=true;t0=now;sum=0;n=0;max=0;
+    document.activeElement.blur();$('live').hidden=false;
+  }
+  t1=now;sum+=kg;n++;max=Math.max(max,kg);
+  $('lt').textContent=((t1-t0)/1000).toFixed(1)+' s';
+  $('lw').textContent=lb(kg);
+  $('lp').textContent=pct(kg,bw);
+}
+function endRep(){
+  if(!hanging)return;
+  hanging=false;$('live').hidden=true;
+  const t=(t1-t0)/1000;
+  if(t<0.5)return; // bump, not a rep
+  const a=sum/n;
+  $('time').textContent=t.toFixed(1);
+  $('max').textContent=lb(max);$('maxP').textContent=pct(max,bw);
+  $('avg').textContent=lb(a);$('avgP').textContent=pct(a,bw);
+  addRep(t,max,a);
+}
+$('close').onclick=()=>{hanging=false;paused=true;$('live').hidden=true;};
+
+function render(){
+  $('log').innerHTML=reps.map((r,i)=>`<tr><td>${i+1}<small>${r.d?r.d.slice(5):''}</small></td><td>${r.t.toFixed(1)} s<small>${r.g||''}</small></td>
+    <td>${lb(r.max)} lb<small>${pct(r.max,r.bw)}</small></td>
+    <td>${lb(r.avg)} lb<small>${pct(r.avg,r.bw)}</small></td>
+    <td><button data-i="${i}" aria-label="Delete rep ${i+1}">✕</button></td></tr>`).reverse().join('');
+  $('empty').hidden=reps.length>0;
+}
+const saveReps=()=>save('reps',reps.filter(r=>!r.demo));
+function addRep(t,m,a,d=iso(new Date())){
+  reps.push({t,max:m,avg:a,bw,d,g:$('grip').value,demo:!!demo});
+  if(!demo){done[d]=1;save('done',done);}
+  saveReps();render();calendar();
+}
+$('log').onclick=e=>{
+  const i=e.target.dataset.i;
+  if(i!==undefined&&confirm('Delete this rep?')){reps.splice(Number(i),1);saveReps();render();}
+};
+$('add').onclick=()=>{
+  const [t,m,a]=['mt','mm','ma'].map(i=>parseFloat($(i).value));
+  if(!(t>0&&m>0&&a>0&&a<=m)){alert('Fill all three boxes. Average cannot exceed max.');return;}
+  addRep(t,m/LB,a/LB,$('md').value||iso(new Date()));
+  ['mt','mm','ma'].forEach(i=>$(i).value='');
+};
+
+const iso=d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+function listDays(){
+  $('days').textContent='';
+  Object.keys(notes).sort().reverse().forEach(d=>{
+    const b=document.createElement('button');
+    b.textContent=d+'  '+notes[d];
+    b.onclick=()=>showDay(d);
+    $('days').appendChild(b);
+  });
+}
+let view=new Date();
+function calendar(){
+  const y=view.getFullYear(), m=view.getMonth(), first=new Date(y,m,1,12).getDay(), len=new Date(y,m+1,0).getDate();
+  $('month').textContent=view.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  let h=[...'SMTWTFS'].map(x=>`<span class="sub">${x}</span>`).join('')+'<span></span>'.repeat(first), c=0;
+  for(let i=1;i<=len;i++){
+    const d=iso(new Date(y,m,i,12));
+    if(done[d])c++;
+    h+=`<button data-d="${d}" class="${done[d]?'w':''} ${d===$('day').value?'sel':''}">${i}</button>`;
+  }
+  $('cal7').innerHTML=h;
+  $('count').textContent=c+(c===1?' workout':' workouts')+' this month';
+  $('did').textContent=done[$('day').value]?'✓ Workout done (tap to undo)':'Mark workout done';
+}
+function showDay(d){$('day').value=d;$('note').value=notes[d]||'';view=new Date(d+'T12:00');calendar();}
+$('cal7').onclick=e=>{if(e.target.dataset.d)showDay(e.target.dataset.d);};
+$('pm').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1,12);calendar();};
+$('nm').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1,12);calendar();};
+$('did').onclick=()=>{const d=$('day').value;if(done[d])delete done[d];else done[d]=1;save('done',done);calendar();};
+function step(by){const d=new Date($('day').value+'T12:00');d.setDate(d.getDate()+by);showDay(iso(d));}
+$('prev').onclick=()=>step(-1);
+$('next').onclick=()=>step(1);
+$('day').onchange=()=>showDay($('day').value||iso(new Date()));
+$('note').oninput=()=>{
+  const d=$('day').value;
+  if($('note').value.trim())notes[d]=$('note').value;else delete notes[d];
+  save('notes',notes);listDays();
+};
+
+document.querySelector('nav').onclick=e=>{
+  const p=e.target.dataset.page;
+  if(!p)return;
+  if(p==='progress')progress();
+  ['home','logpage','notes','progress'].forEach(id=>$(id).hidden=id!==p);
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===e.target));
+  scrollTo(0,0);
+};
+
+function idle(message){
+  endRep();rx=null;buffer='';
+  $('force').textContent='--';$('pct').textContent='–';
+  $('connect').textContent='Connect';
+  status(message);
+}
+function stopDemo(){
+  clearInterval(demo);demo=null;hanging=false;$('live').hidden=true;
+  reps=reps.filter(r=>!r.demo);render();$('demo').textContent='Start demo';
+}
+$('connect').onclick=async()=>{
+  if(!navigator.bluetooth){status('Open this page in the Bluefy app');return;}
+  if(device&&device.gatt.connected){device.gatt.disconnect();return;}
+  try{
+    stopDemo();status('Searching…');
+    device=await navigator.bluetooth.requestDevice({filters:[{name:'Hangboard'}],optionalServices:[SERVICE]});
+    device.ongattserverdisconnected=()=>idle('Disconnected. Tap Connect.');
+    const server=await device.gatt.connect();
+    const service=await server.getPrimaryService(SERVICE);
+    const tx=await service.getCharacteristic(TX);
+    rx=await service.getCharacteristic(RX);
+    tx.addEventListener('characteristicvaluechanged',e=>{
+      buffer+=new TextDecoder().decode(e.target.value);
+      const lines=buffer.split('\n');
+      buffer=lines.pop();
+      lines.forEach(l=>{const v=parseFloat(l);if(!isNaN(v))reading(v);});
+    });
+    await tx.startNotifications();
+    $('connect').textContent='Disconnect';status('Connected');
+    if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
+  }catch(e){idle('Could not connect. Check the board is on, then retry.');}
+};
+async function send(text){
+  if(!rx){status('Connect first');return false;}
+  const data=new TextEncoder().encode(text);
+  try{
+    if(rx.writeValueWithResponse)await rx.writeValueWithResponse(data);
+    else await rx.writeValue(data);
+    return true;
+  }catch(e){status('Send failed. Try again.');return false;}
+}
+function calMode(on){calibrating=on;$('calbox').hidden=!on;if(!on)paused=true;}
+$('tare').onclick=async()=>{if(await send('T'))status('Zeroed');};
+$('cal').onclick=()=>{if(!rx){status('Connect first');return;}calMode(true);};
+$('calcancel').onclick=()=>calMode(false);
+$('calsave').onclick=async()=>{
+  const kg=parseFloat($('kg').value);
+  if(kg>0&&await send('C'+(kg/LB).toFixed(3))){status('Calibrated. Check the reading, then unload.');calMode(false);}
+};
+$('demo').onclick=()=>{
+  if(demo){stopDemo();idle('Not connected');return;}
+  if(rx){status('Disconnect to use the demo');return;}
+  status('Demo, fake data');$('demo').textContent='Stop demo';
+  let i=0;
+  demo=setInterval(()=>{i++;reading(i%120<70?55+Math.random()*6:0);},100);
+};
+function bars(v){
+  const top=Math.max(...v,1);
+  return '<svg viewBox="0 0 320 110">'+v.map((x,i)=>`<rect x="${i*40+6}" y="${90-x/top*70}" width="28" height="${x/top*70}" rx="3" fill="#11a9ed"/><text x="${i*40+20}" y="${84-x/top*70}" text-anchor="middle">${Math.round(x)}</text>`).join('')+'<text x="4" y="106">7 weeks ago</text><text x="316" y="106" text-anchor="end">now</text></svg>';
+}
+const ago=d=>Math.round((new Date(iso(new Date())+'T12:00')-new Date(d+'T12:00'))/864e5);
+function progress(){
+  const g=$('pg').value, set=reps.filter(r=>r.d&&r.g===g);
+  const best=a=>a.length?Math.max(...a.map(r=>r.max)):0;
+  const top=set.find(r=>r.max===best(set));
+  $('pr').textContent=top?lb(top.max):'–';
+  $('prp').textContent=top?pct(top.max,top.bw):'–';
+  const now=best(set.filter(r=>ago(r.d)<30)), was=best(set.filter(r=>ago(r.d)>=30&&ago(r.d)<60));
+  $('chg').textContent=now&&was?(now>=was?'+':'')+Math.round((now/was-1)*100)+'%':'–';
+  const day={};
+  set.forEach(r=>{if(r.bw>0)day[r.d]=Math.max(day[r.d]||0,r.max/r.bw*100);});
+  const pts=Object.keys(day).sort().slice(-20), v=pts.map(d=>day[d]);
+  if(pts.length<2)$('c1').innerHTML='<p class="sub" style="padding:20px">Train this grip on 2 days, with body weight entered, to see a trend.</p>';
+  else{
+    const lo=Math.min(...v), span=Math.max(...v)-lo||1;
+    const xy=v.map((y,i)=>[10+i*300/(v.length-1),100-(y-lo)/span*80]);
+    $('c1').innerHTML=`<svg viewBox="0 0 320 125"><polyline fill="none" stroke="#11a9ed" stroke-width="3" points="${xy.join(' ')}"/>${xy.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="#fff"/>`).join('')}<text x="4" y="12">high ${Math.round(lo+(v.every(y=>y===lo)?0:span))}%</text><text x="316" y="12" text-anchor="end">low ${Math.round(lo)}%</text><text x="4" y="121">${pts[0].slice(5)}</text><text x="316" y="121" text-anchor="end">${pts.at(-1).slice(5)}</text></svg>`;
+  }
+  const weeks=f=>[7,6,5,4,3,2,1,0].map(w=>f(d=>Math.floor(ago(d)/7)===w));
+  $('c2').innerHTML=bars(weeks(inW=>Object.keys(done).filter(inW).length));
+  $('c3').innerHTML=bars(weeks(inW=>reps.filter(r=>r.d&&inW(r.d)).reduce((a,r)=>a+r.t,0)));
+}
+$('pg').innerHTML=$('grip').innerHTML;
+$('pg').onchange=progress;
+$('grip').onchange=()=>{save('grip',$('grip').value);$('pg').value=$('grip').value;};
+$('grip').value=$('pg').value=load('grip','Half crimp');
+$('md').value=iso(new Date());
+$('bw').value=bw?Math.round(bw*LB*10)/10:'';
+$('bw').oninput=()=>{bw=(parseFloat($('bw').value)||0)/LB;save('bw',bw);};
+showDay(iso(new Date()));listDays();render();
+</script>
+</body>
+</html>
